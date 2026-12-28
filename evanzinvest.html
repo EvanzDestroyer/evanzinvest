@@ -55,6 +55,7 @@
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.primary { background: var(--accent); color: #06101e; border-color: var(--accent); font-weight: 700; }
     button.danger { border-color: rgba(239,68,68,0.5); color: #fca5a5; }
+    button.privacy-active { border-color: var(--warn); color: var(--warn); }
     .container { max-width: 1280px; margin: 18px auto; padding: 0 16px; }
 
     .tabs {
@@ -138,8 +139,10 @@
       padding: 10px 12px; font-size: 0.82rem; margin-bottom: 14px; display: grid; gap: 4px;
     }
     .modal-actions { display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end; margin-top: 14px; }
+    .chart-legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 0.76rem; color: var(--muted); margin-top: 6px; }
+    .legend-dot { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 4px; vertical-align: middle; }
   </style>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
 </head>
 <body>
   <header>
@@ -147,11 +150,12 @@
       <div class="brand">
         <div class="brand-badge">EI</div>
         <div>
-          <h1>evanzinvest <span class="pill">v4.2 • CSV + FIFO + Benchmarks</span></h1>
+          <h1>evanzinvest <span class="pill">v4.4 • SINACOR Multi-Página + Privacidade + Gráficos</span></h1>
           <p>Evandro Nunes Zanelato • Marco zero 2027: 04/01/2027 • Base atual: Extratos 18–20/12/2026</p>
         </div>
       </div>
       <div class="header-actions">
+        <button type="button" id="btnPrivacy" onclick="togglePrivacy()" title="Ocultar / Exibir valores em R$">👁️ Ocultar Valores</button>
         <button type="button" onclick="exportJSON()">Exportar JSON</button>
         <label class="btn" style="margin:0;">
           Importar JSON <input type="file" id="importJsonInput" accept=".json,application/json" style="display:none" onchange="importJSON(event)" />
@@ -179,10 +183,11 @@
     <!-- DASHBOARD -->
     <section class="section active" id="sec-dashboard">
       <div class="grid-4" id="kpis"></div>
+
       <div class="grid-2" style="margin-bottom:16px;">
         <div class="card" style="margin-bottom:0;">
           <h2>
-            <span>Isentômetro Acumulado (Swing Trade)</span>
+            <span>Isentômetro Mensal (Swing Trade)</span>
             <span class="pill ok" id="isentoStatus">Isento até R$ 20.000,00</span>
           </h2>
           <div style="display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap;">
@@ -192,11 +197,12 @@
               <p class="kpi-sub" id="isentoAcumSub" style="margin-top:6px;">Acumulado 2027: R$ 0,00</p>
             </div>
             <div style="display:flex;flex-direction:column;align-items:center;gap:4px;">
-              <canvas id="pieIsentometro" width="118" height="118" title="Isentômetro Acumulativo"></canvas>
+              <canvas id="pieIsentometro" width="118" height="118" title="Isentômetro Mensal"></canvas>
               <span class="kpi-sub" id="pieIsentoLegenda" style="font-size:0.72rem;">0% usado</span>
             </div>
           </div>
         </div>
+
         <div class="card" style="margin-bottom:0;">
           <h2>
             <span>IR Pago no Mês (Acumulativo)</span>
@@ -215,6 +221,34 @@
           </div>
         </div>
       </div>
+
+      <div class="grid-2" style="margin-bottom:16px;">
+        <div class="card">
+          <h2>
+            <span>Evolução Mensal — Resultado Realizado vs. DARF (2027)</span>
+            <span class="pill">Jan–Dez</span>
+          </h2>
+          <div style="width:100%;overflow-x:auto;">
+            <canvas id="chartMensalPnlDarf" width="560" height="190" style="width:100%;max-width:560px;height:auto;display:block;"></canvas>
+          </div>
+          <div class="chart-legend">
+            <span><span class="legend-dot" style="background:#22c55e;"></span>Lucro Realizado</span>
+            <span><span class="legend-dot" style="background:#ef4444;"></span>Prejuízo Realizado</span>
+            <span><span class="legend-dot" style="background:#f59e0b;"></span>DARF Est.</span>
+          </div>
+        </div>
+
+        <div class="card">
+          <h2>
+            <span>Proventos Recebidos (Dividendos / JCP / FIIs)</span>
+            <span class="pill ok" id="provPeriodoPill">2027</span>
+          </h2>
+          <div class="kpi-val pos" id="provMesVal">R$ 0,00</div>
+          <div class="kpi-sub" id="provAcumSub">Acumulado no ano: R$ 0,00</div>
+          <div id="provBarsMini" style="margin-top:12px;"></div>
+        </div>
+      </div>
+
       <div class="grid-2">
         <div class="card">
           <h2>Alocação por Instituição</h2>
@@ -338,10 +372,10 @@
 
     <!-- LANCAMENTOS -->
     <section class="section" id="sec-lancamentos">
-      <div class="card collapsed" style="margin-bottom:16px;">
-        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:0;"><div style="flex:1;min-width:0;"><h2>Importador Rápido de Notas / Profit (Fila de Conferência)</h2></div><button type="button" class="card-toggle" data-target="lancCard_42067" onclick="toggleSecaoLanc(this)" aria-expanded="false">Expandir</button></div>
+      <div class="card" style="margin-bottom:16px;">
+        <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:0;"><div style="flex:1;min-width:0;"><h2>Importador Rápido de Notas / Profit (Fila de Conferência)</h2></div><button type="button" class="card-toggle" data-target="lancCard_42067" onclick="toggleSecaoLanc(this)" aria-expanded="true">Minimizar</button></div>
         <div class="card-body" id="lancCard_42067"><p class="kpi-sub" style="margin-bottom:8px;">Formato: <code>C | PETR4 | 100 | 41,83 | 0,50 | ACOES_SWING</code> (ou <code>V | SOJA3 | 200 | 8,97 | 0,30 | ACOES_SWING</code>)</p>
-        <textarea id="notaRawText" rows="3" placeholder="02/12/2026&#10;C | PETR4 | 100 | 41,83 | 0,50 | ACOES_SWING"></textarea>
+        <textarea id="notaRawText" rows="6" placeholder="23/12/2026&#10;C | ABCB4 | 9 | 23,50 | 0 | ACOES_SWING"></textarea>
         <div style="display:flex; gap:8px; margin-top:8px; flex-wrap:wrap;">
           <label class="btn" style="margin:0;">
             Importar Notas (.PDF) <input type="file" id="inputNotaPdf" accept=".pdf,application/pdf" style="display:none" onchange="importarArquivoNotaB3(event)" />
@@ -382,7 +416,7 @@
             <div><label>Qtd</label><input type="number" step="any" id="lQtd" value="100" required /></div>
             <div><label>Preço Unit. (R$)</label><input type="number" step="any" id="lPreco" value="40.00" required /></div>
             <div><label>Nº Nota B3</label><input type="text" id="lNotaNum" placeholder="Ex: 214568" /></div>
-            <div><label>Liquidação (R$)</label><input type="number" step="any" id="lLiq" step="any" value="0" oninput="calcLancTaxas()" /></div>
+            <div><label>Liquidação (R$)</label><input type="number" step="any" id="lLiq" value="0" oninput="calcLancTaxas()" /></div>
             <div><label>Registro (R$)</label><input type="number" step="any" id="lReg" value="0" oninput="calcLancTaxas()" /></div>
             <div><label>Emolumentos (R$)</label><input type="number" step="any" id="lEmol" value="0" oninput="calcLancTaxas()" /></div>
             <div><label>Corretagem / Op. (R$)</label><input type="number" step="any" id="lCorr" value="0" oninput="calcLancTaxas()" /></div>
@@ -538,6 +572,7 @@
 
   <script>
     const STORAGE_KEY = "evanzinvest_state_v4";
+    window._privacyMode = false;
 
     const DEFAULT_STATE = {
       meta: { cliente: "Evanz", marcoZero: "2027-01-04", isencaoAcoes: 20000 },
@@ -581,11 +616,23 @@
       fechamentosMensais: {}
     };
 
+    function togglePrivacy() {
+      window._privacyMode = !window._privacyMode;
+      const btn = document.getElementById("btnPrivacy");
+      if (btn) {
+        btn.classList.toggle("privacy-active", window._privacyMode);
+        btn.textContent = window._privacyMode ? "🙈 Exibir Valores" : "👁️ Ocultar Valores";
+      }
+      renderAll();
+    }
+
     function parseNumBR(v) {
       if (v === undefined || v === null || String(v).trim() === "") return null;
       const s = String(v).trim().replace(/R\$/g, "").replace(/\s+/g, "");
+      // Aceita tanto 1.234,56 quanto 211.50 (ponto decimal sem vírgula)
       if (s.includes(",") && s.includes(".")) return Number(s.replace(/\./g, "").replace(",", "."));
-      const n = Number(s.replace(",", "."));
+      if (s.includes(",")) return Number(s.replace(",", "."));
+      const n = Number(s);
       return Number.isNaN(n) ? null : n;
     }
 
@@ -648,6 +695,7 @@
         if (selicJson && selicJson[0]) state.benchmarks.selicMeta = `${selicJson[0].valor}% a.a. (${selicJson[0].data})`;
         if (cdiJson && cdiJson[0]) state.benchmarks.cdiDiario = `${cdiJson[0].valor}% a.d. (${cdiJson[0].data})`;
         saveState();
+        renderAll();
         if (statusEl) statusEl.textContent = "Benchmarks atualizados via BCB.";
       } catch (err) {
         if (statusEl) statusEl.textContent = "Sem acesso direto à API no navegador (modo offline/fallback ativo).";
@@ -689,6 +737,61 @@
       ctx.arc(cx, cy, r * 0.56, 0, Math.PI * 2);
       ctx.fillStyle = "#121826";
       ctx.fill();
+    }
+
+    function drawMonthlyBarChart(canvasId, labels, pnlValues, darfValues) {
+      const canvas = document.getElementById(canvasId);
+      if (!canvas) return;
+      const ctx = canvas.getContext("2d");
+      const w = canvas.width, h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+
+      const padL = 16, padR = 12, padT = 18, padB = 26;
+      const plotW = w - padL - padR;
+      const plotH = h - padT - padB;
+      const maxAbs = Math.max(
+        100,
+        ...pnlValues.map(v => Math.abs(v)),
+        ...darfValues.map(v => Math.abs(v))
+      );
+      const zeroY = padT + plotH / 2;
+
+      ctx.strokeStyle = "#25324a";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(padL, zeroY);
+      ctx.lineTo(w - padR, zeroY);
+      ctx.stroke();
+
+      const step = plotW / labels.length;
+      const barW = Math.max(6, Math.floor(step * 0.32));
+
+      ctx.font = "10px -apple-system, BlinkMacSystemFont, sans-serif";
+      ctx.textAlign = "center";
+
+      for (let i = 0; i < labels.length; i++) {
+        const cx = padL + i * step + step / 2;
+        const pnl = Number(pnlValues[i] || 0);
+        const darf = Number(darfValues[i] || 0);
+
+        const pnlH = (Math.abs(pnl) / maxAbs) * (plotH / 2 - 4);
+        if (pnl !== 0) {
+          ctx.fillStyle = pnl >= 0 ? "#22c55e" : "#ef4444";
+          ctx.fillRect(cx - barW - 1, pnl >= 0 ? zeroY - pnlH : zeroY, barW, Math.max(2, pnlH));
+        } else {
+          ctx.fillStyle = "#1e293b";
+          ctx.fillRect(cx - barW - 1, zeroY - 2, barW, 2);
+        }
+
+        const darfH = (Math.abs(darf) / maxAbs) * (plotH / 2 - 4);
+        if (darf > 0) {
+          ctx.fillStyle = "#f59e0b";
+          ctx.fillRect(cx + 1, zeroY - darfH, barW, Math.max(2, darfH));
+        }
+
+        ctx.fillStyle = "#94a3b8";
+        ctx.fillText(labels[i], cx, h - 8);
+      }
     }
 
     function toggleAjustesPrejPanel(forceState) {
@@ -756,7 +859,7 @@
       } catch { return structuredClone(DEFAULT_STATE); }
     }
     function saveState() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
-    const fmtBRL = v => Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    const fmtBRL = v => window._privacyMode ? "R$ •••••" : Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 
     document.querySelectorAll(".tab").forEach(btn => {
       btn.addEventListener("click", () => {
@@ -766,8 +869,6 @@
         document.getElementById("sec-" + btn.dataset.tab).classList.add("active");
       });
     });
-
-
 
     function aplicarLancamentoNaCarteira(l) {
       if (!l || (l.tipo !== "COMPRA" && l.tipo !== "VENDA")) return;
@@ -782,7 +883,8 @@
         ACOES_SWING: "Ações",
         DAY_TRADE: "Ações",
         FIIS: "FII",
-        BDR_ETF: "ETF",
+        BDR_ETF: "BDR",
+        OPCOES: "Ações",
         LCA_LCI: "LCA/LCI",
         RENDA_FIXA: "LCA/LCI"
       };
@@ -822,6 +924,11 @@
     function mapNomeAtivoB3(desc) {
       const u = String(desc || "").toUpperCase();
       const map = [
+        ["ABC BRASIL", "ABCB4"],
+        ["BANRISUL", "BRSR6"],
+        ["LOCALIZA", "RENT3"],
+        ["NVIDIA", "NVDC34"],
+        ["VAMOS", "VAMO3"],
         ["ANTHROPIC", "ANTH34"],
         ["PORTO SEGURO", "PSSA3"],
         ["AMAZON", "AMZO34"],
@@ -836,7 +943,26 @@
         ["META PLAT", "M1TA34"],
         ["NU HOLDINGS", "ROXO34"],
         ["PETROBRAS", "PETR4"],
-        ["VALE", "VALE3"]
+        ["VALE", "VALE3"],
+        ["ITAUUNIBANCO", "ITUB4"],
+        ["ITAUSA", "ITSA4"],
+        ["BRADESCO", "BBDC4"],
+        ["BCO BRASIL", "BBAS3"],
+        ["BANCO DO BRASIL", "BBAS3"],
+        ["AMBEV", "ABEV3"],
+        ["WEG", "WEGE3"],
+        ["SUZANO", "SUZB3"],
+        ["GERDAU", "GGBR4"],
+        ["KLABIN", "KLBN11"],
+        ["CEMIG", "CMIG4"],
+        ["TAESA", "TAEE11"],
+        ["ENGIE", "EGIE3"],
+        ["COPEL", "CPLE6"],
+        ["ELETROBRAS", "ELET3"],
+        ["JBS", "JBSS3"],
+        ["RAIA DROGASIL", "RADL3"],
+        ["PRIO", "PRIO3"],
+        ["VIBRA", "VBBR3"]
       ];
       for (const [k, tk] of map) {
         if (u.includes(k)) return tk;
@@ -845,8 +971,9 @@
       return code ? code[1] : null;
     }
 
+    // --- IMPORTADOR PDF B3 / SINACOR (CORRIGIDO PARA CLEAR/XP E MULTIPÁGINAS) ---
     async function importarArquivoNotaB3(e) {
-      const file = e.target.files[0];
+      const file = e.target.files?.[0];
       if (!file) return;
       const statusEl = document.getElementById("notaPreview");
       const isPdf = file.type === "application/pdf" || file.name.toLowerCase().endsWith(".pdf");
@@ -857,28 +984,33 @@
       }
 
       try {
-        if (statusEl) statusEl.innerHTML = "<span class='warn'>Extraindo dados da nota SINACOR/B3 em PDF...</span>";
-        if (!window.pdfjsLib) throw new Error("Biblioteca PDF.js não carregou (verifique conexão).");
+        if (statusEl) statusEl.innerHTML = `<span class='warn'>Lendo "${file.name}" (todas as páginas)...</span>`;
+        if (!window.pdfjsLib) throw new Error("Biblioteca PDF.js não carregou (verifique a conexão com a internet).");
         pdfjsLib.GlobalWorkerOptions.workerSrc = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
         const buf = await file.arrayBuffer();
         const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+        const totalPaginas = pdf.numPages;
 
         const allLines = [];
         let raw = "";
-        for (let p = 1; p <= pdf.numPages; p++) {
+
+        for (let p = 1; p <= totalPaginas; p++) {
           const page = await pdf.getPage(p);
           const content = await page.getTextContent();
           const byY = new Map();
+
           for (const it of content.items) {
             if (!it.str || !it.str.trim()) continue;
             const y = Math.round(it.transform[5] / 4) * 4;
             if (!byY.has(y)) byY.set(y, []);
             byY.get(y).push({ x: it.transform[4], str: it.str.trim() });
           }
+
           const ys = [...byY.keys()].sort((a, b) => b - a);
           for (const y of ys) {
             const row = byY.get(y).sort((a, b) => a.x - b.x).map(t => t.str).join(" ");
-            allLines.push(row);
+            allLines.push({ page: p, text: row });
             raw += row + "\n";
           }
         }
@@ -886,7 +1018,11 @@
         const corretoraMatch = raw.match(/([A-Z0-9 .]+(?:CTVM|CCTVM|CORRETORA|INVESTIMENTOS)[^\n]*)/i);
         const corretora = corretoraMatch ? corretoraMatch[1].trim().slice(0, 45) : "Corretora B3 (SINACOR)";
 
-        const notaMatch = raw.match(/(?:Nr\.?\s*nota|r\.\s*nota|Nota)\s*[:\s]*(\d{5,})/i);
+        // Aceita "Nr. nota", "r. nota", "Nº nota" ou número logo abaixo da linha "Data pregão"
+        let notaMatch = raw.match(/(?:Nr\.?\s*nota|r\.\s*nota|N[ºo°]\s*nota|Nota)\s*[:|\s]*(\d{5,})/i);
+        if (!notaMatch) {
+          notaMatch = raw.match(/Data\s+preg[aã]o[\s\S]{0,60}?(\d{6,})/i);
+        }
         const notaNum = notaMatch ? notaMatch[1] : ("PDF-" + Date.now().toString().slice(-6));
         if (typeof lNotaNum !== "undefined") lNotaNum.value = notaNum;
 
@@ -895,8 +1031,9 @@
         if (dMatch) dataPregao = `${dMatch[3]}-${dMatch[2]}-${dMatch[1]}`;
 
         const grabFee = (re) => {
-          const m = raw.match(re);
-          return m ? (parseNumBR(m[1]) || 0) : 0;
+          const matches = [...raw.matchAll(new RegExp(re.source, "gi"))];
+          if (!matches.length) return 0;
+          return parseNumBR(matches[matches.length - 1][1]) || 0;
         };
         const liq = grabFee(/Taxa\s+de\s+liquida[cç][aã]o[^\d-]*([\d.,]+)/i);
         const reg = grabFee(/Taxa\s+de\s+registro[^\d-]*([\d.,]+)/i);
@@ -904,59 +1041,82 @@
         const corr = grabFee(/Taxa\s+Operacional[^\d-]*([\d.,]+)/i);
         const iss = grabFee(/ISS[^\d-]*([\d.,]+)/i);
         const irrf = grabFee(/I\.R\.R\.F\.[^\d-]*([\d.,]+)/i);
+        const transf = grabFee(/Taxa\s+de\s+Transf\.?\s+de\s+Ativos[^\d-]*([\d.,]+)/i);
 
-        const taxasDet = {
-          nota: notaNum,
-          liquidacao: liq,
-          registro: reg,
-          emolumentos: emol,
-          corretagem: corr,
-          iss: iss,
-          irrf: irrf
-        };
+        const taxasDet = { nota: notaNum, liquidacao: liq, registro: reg, emolumentos: emol + transf, corretagem: corr, iss, irrf };
         if (typeof lLiq !== "undefined") {
           lLiq.value = liq.toFixed(2);
           lReg.value = reg.toFixed(2);
-          lEmol.value = emol.toFixed(2);
+          lEmol.value = (emol + transf).toFixed(2);
           lCorr.value = corr.toFixed(2);
           lIss.value = iss.toFixed(2);
           lIrrf.value = irrf.toFixed(2);
           calcLancTaxas();
         }
 
+        // Agrupa linhas quebradas que começam com "1-BOVESPA" (ou contém BOVESPA)
         const out = [];
-        const seen = new Set();
-        for (const line of allLines) {
-          // 1) Explicit ticker (stock/DRN/FII or option)
-          const tkMatch = line.match(/\b([A-Z]{4}\d{1,2}|[A-Z]{5}\d{3})\b/);
-          const mappedTk = tkMatch ? tkMatch[1].toUpperCase() : mapNomeAtivoB3(line);
-          const cvMatch = line.match(/\b([CV])\b(?=\s+(?:VISTA|FRACIONARIO|OPCAO|TERMO|FUTURO)|.*\d+,\d{2}\s+[DC]\b)/);
-          const nums = [...line.matchAll(/\b(\d+[\d.]*)\s+(\d+,\d{2})\b/g)];
-          if (mappedTk && cvMatch && nums.length) {
-            const cv = cvMatch[1].toUpperCase();
-            const qtd = nums[0][1].replace(/\./g, "");
-            const preco = nums[0][2];
-            const mkt = /[A-Z]{5}\d{3}/.test(mappedTk) ? "OPCOES" : "ACOES_SWING";
-            const key = `${cv}|${mappedTk}|${qtd}|${preco}`;
-            if (!seen.has(key)) {
-              seen.add(key);
-              out.push(`${cv} | ${mappedTk} | ${qtd} | ${preco} | 0 | ${mkt}`);
-            }
+        let buffer = "";
+        const flushBuffer = () => {
+          if (!buffer) return;
+          const line = buffer.replace(/\|/g, " ").replace(/\s+/g, " ").trim();
+          buffer = "";
+          if (!/BOVESPA/i.test(line)) return;
+
+          const cvMatch = line.match(/\b([CV])\s+(?:FRACIONARIO|VISTA|OPCAO|TERMO|FUTURO)/i);
+          if (!cvMatch) return;
+          const cv = cvMatch[1].toUpperCase();
+
+          // Aceita tanto vírgula quanto ponto decimal (ex.: 211.50 ou 23,50)
+          const pairMatch = line.match(/\b(\d{1,3}(?:\.\d{3})*|\d+)\s+(\d+[.,]\d{2})\s+(\d{1,3}(?:\.\d{3})*[.,]\d{2}|\d+[.,]\d{2})\s+[DC]\b/);
+          if (!pairMatch) return;
+
+          const qtd = pairMatch[1].replace(/\./g, "");
+          const preco = pairMatch[2].replace(".", ",");
+
+          const mappedTk = mapNomeAtivoB3(line);
+          if (!mappedTk) return;
+
+          let mkt = "ACOES_SWING";
+          if (/^[A-Z]{5}\d{3}$/.test(mappedTk)) mkt = "OPCOES";
+          else if (mappedTk.endsWith("34") || mappedTk.endsWith("35") || mappedTk.endsWith("32") || mappedTk.endsWith("33") || mappedTk.endsWith("31") || /\bDRN\b/i.test(line)) mkt = "BDR_ETF";
+          else if (mappedTk.endsWith("11")) mkt = "FIIS";
+
+          out.push(`${cv} | ${mappedTk} | ${qtd} | ${preco} | 0 | ${mkt}`);
+        };
+
+        for (const item of allLines) {
+          const t = item.text;
+          if (/1-BOVESPA|BOVESPA\s+[CV]\b/i.test(t)) {
+            flushBuffer();
+            buffer = t;
+          } else if (buffer && /Resumo\s+dos\s+Neg[oó]cios/i.test(t)) {
+            flushBuffer();
+          } else if (buffer) {
+            buffer += " " + t;
+          }
+          if (buffer && /\d+[.,]\d{2}\s+[DC]\b/.test(buffer)) {
+            flushBuffer();
           }
         }
+        flushBuffer();
 
         window._pendingNotaMeta = { notaNum, corretora, dataPregao, taxasDet };
 
         if (out.length) {
           notaRawText.value = `${dataPregao.split("-").reverse().join("/")}\n` + out.join("\n");
           parseNotaText();
+          if (statusEl) {
+            statusEl.innerHTML += ` <span class='pill ok'>${totalPaginas} página(s) lida(s) • Nota ${notaNum}</span>`;
+          }
         } else if (statusEl) {
+          notaRawText.value = raw.slice(0, 8000);
           statusEl.innerHTML =
-            `<span class='warn'>PDF lido (Nota ${notaNum} • ${corretora}), mas não foi possível identificar linhas de negócios automaticamente. Confira/ajuste o texto acima ou clique em <strong>Cancelar Importação</strong>.</span>`;
+            `<span class='warn'>PDF lido (${totalPaginas} pág. • Nota ${notaNum} • ${corretora}), mas não foi possível isolar as linhas de negócios automaticamente. O texto extraído foi carregado acima para conferência.</span>`;
         }
       } catch (err) {
         if (statusEl) {
-          statusEl.innerHTML = `<span class='neg'>Falha ao ler nota PDF: ${err.message}</span>`;
+          statusEl.innerHTML = `<span class='neg'>Falha ao ler nota PDF: ${err.message || err}</span>`;
         }
       } finally {
         e.target.value = "";
@@ -997,7 +1157,7 @@
       else state.posicoes.unshift(item);
       saveState();
       calcPosValor(false);
-    renderAll();
+      renderAll();
       e.target.reset();
       pQtd.value = "100"; pRef.value = "40.00"; pValor.value = "4000.00";
     }
@@ -1049,7 +1209,7 @@
           if (!imported) throw new Error("Nenhuma linha válida encontrada.");
           saveState();
           calcPosValor(false);
-    renderAll();
+          renderAll();
           document.getElementById("csvPosStatus").innerHTML = `<span class="pos">Importadas/atualizadas ${imported} posição(ões) de ${file.name}.</span>`;
         } catch (err) {
           document.getElementById("csvPosStatus").innerHTML = `<span class="neg">Erro no CSV: ${err.message}</span>`;
@@ -1060,10 +1220,6 @@
       reader.readAsText(file);
     }
 
-
-
-
-
     function toggleSecaoLanc(btn) {
       const card = btn.closest(".card");
       if (!card) return;
@@ -1073,26 +1229,20 @@
     }
 
     function limparFiltrosLanc() {
-      const a = document.getElementById("filtroNotaNum");
-      const b = document.getElementById("filtroNotaData");
-      const c = document.getElementById("filtroLancAtivo");
-      const d = document.getElementById("filtroLancTipo");
-      const e = document.getElementById("filtroLancMkt");
-      if (a) a.value = "";
-      if (b) b.value = "";
-      if (c) c.value = "";
-      if (d) d.value = "TODOS";
-      if (e) e.value = "TODOS";
+      ["filtroNotaNum", "filtroNotaData", "filtroLancAtivo"].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = "";
+      });
+      ["filtroLancTipo", "filtroLancMkt"].forEach(id => {
+        const el = document.getElementById(id); if (el) el.value = "TODOS";
+      });
       renderAll();
     }
 
     function cancelarImportacaoNota() {
       window._pendingParsed = [];
       window._pendingNotaMeta = null;
-      const ta = document.getElementById("notaRawText");
-      if (ta) ta.value = "";
-      const inp = document.getElementById("inputNotaPdf");
-      if (inp) inp.value = "";
+      const ta = document.getElementById("notaRawText"); if (ta) ta.value = "";
+      const inp = document.getElementById("inputNotaPdf"); if (inp) inp.value = "";
       const prev = document.getElementById("notaPreview");
       if (prev) prev.innerHTML = "<span class='kpi-sub'>Importação cancelada.</span>";
     }
@@ -1120,11 +1270,6 @@
       rebuildCarteiraFromLancamentos();
       saveState();
       renderAll();
-    }
-
-    function loadExemploNotaB3() {
-      notaRawText.value = "02/12/2026\nC | PETR4 | 100 | 41,83 | 0,85 | ACOES_SWING\nV | SOJA3 | 200 | 8,97 | 0,55 | ACOES_SWING";
-      parseNotaText();
     }
 
     function parseNotaText() {
@@ -1169,26 +1314,14 @@
         iss: Number(lIss?.value || 0),
         irrf: Number(lIrrf?.value || 0)
       };
-      const enriched = list.map(item => ({
-        ...item,
-        notaNum,
-        corretora,
-        taxasDet: { ...taxasDet, nota: notaNum }
-      }));
+      const enriched = list.map(item => ({ ...item, notaNum, corretora, taxasDet: { ...taxasDet, nota: notaNum } }));
       state.lancamentos = [...enriched, ...state.lancamentos];
       enriched.forEach(l => aplicarLancamentoNaCarteira(l));
 
       state.notasImportadas = state.notasImportadas || [];
       const totalOp = enriched.reduce((a, b) => a + Number(b.qtd || 0) * Number(b.preco || 0), 0);
       const totalTaxas = Number(taxasDet.liquidacao || 0) + Number(taxasDet.registro || 0) + Number(taxasDet.emolumentos || 0) + Number(taxasDet.corretagem || 0) + Number(taxasDet.iss || 0) + Number(taxasDet.irrf || 0);
-      state.notasImportadas.unshift({
-        notaNum,
-        pregao: enriched[0]?.data || "2027-01-04",
-        corretora,
-        qtdOps: enriched.length,
-        totalOp,
-        totalTaxas
-      });
+      state.notasImportadas.unshift({ notaNum, pregao: enriched[0]?.data || "2027-01-04", corretora, qtdOps: enriched.length, totalOp, totalTaxas });
 
       window._pendingParsed = [];
       window._pendingNotaMeta = null;
@@ -1213,7 +1346,7 @@
       p.pm = (num !== null && num > 0) ? num : null;
       saveState();
       calcPosValor(false);
-    renderAll();
+      renderAll();
     }
 
     function addLancamento(e) {
@@ -1246,66 +1379,17 @@
       saveState(); renderAll();
     }
 
-
     function setFiscalMonth(ym) {
       window._fiscalMesSel = ym;
       renderAll();
     }
+
     function fecharMesFiscal() {
       const ym = window._fiscalMesSel || "2027-01";
       if (ym === "ANO") return alert("Selecione um mês específico (ex.: Jan/27) para fechar.");
       state.fechamentosMensais = state.fechamentosMensais || {};
-      if (state.fechamentosMensais[ym]) {
-        delete state.fechamentosMensais[ym];
-      } else {
-        state.fechamentosMensais[ym] = { fechadoEm: new Date().toLocaleDateString("pt-BR") };
-      }
-      saveState();
-      renderAll();
-    }
-
-
-    function definirBaseVendaSemBase() {
-      const vendas = state.lancamentos.filter(l => l.tipo === "VENDA");
-      if (!vendas.length) return alert("Nenhuma venda encontrada nos lançamentos.");
-      const tickers = [...new Set(vendas.map(v => String(v.ticker || "").toUpperCase().trim()).filter(Boolean))];
-      for (const tk of tickers) {
-        const pos = state.posicoes.find(p => String(p.ticker || "").toUpperCase().trim() === tk);
-        const curPm = pos && pos.pm ? String(pos.pm) : "";
-        const resp = window.prompt(`PM / Custo unitário para ${tk} (usado no cálculo FIFO/DARF):`, curPm);
-        if (resp === null) break;
-        const num = parseNumBR(resp);
-        if (num !== null && num > 0) {
-          if (pos) {
-            pos.pm = num;
-          } else {
-            const amostra = vendas.find(v => String(v.ticker || "").toUpperCase().trim() === tk);
-            state.posicoes.push({
-              ticker: tk,
-              classe: amostra?.mercado === "FIIS" ? "FII" : "Ações",
-              inst: amostra?.inst || "Clear/XP",
-              qtd: 0,
-              pm: num,
-              ref: num,
-              valor: 0
-            });
-          }
-        }
-      }
-      saveState();
-      renderAll();
-    }
-
-    function editPrejuizos() {
-      const keys = ["ACOES_SWING", "DAY_TRADE", "FIIS", "OPCOES", "BDR_ETF", "CRIPTO", "RENDA_FIXA"];
-      state.prejuizoAcum = state.prejuizoAcum || {};
-      for (const k of keys) {
-        const cur = Number(state.prejuizoAcum[k] || 0);
-        const val = window.prompt(`Prejuízo acumulado inicial para ${k} (R$):`, String(cur));
-        if (val === null) break;
-        const num = parseNumBR(val);
-        if (num !== null && num >= 0) state.prejuizoAcum[k] = num;
-      }
+      if (state.fechamentosMensais[ym]) delete state.fechamentosMensais[ym];
+      else state.fechamentosMensais[ym] = { fechadoEm: new Date().toLocaleDateString("pt-BR") };
       saveState();
       renderAll();
     }
@@ -1412,12 +1496,14 @@
     function renderAll() {
       const totalPos = state.posicoes.reduce((acc, p) => acc + Number(p.valor || 0), 0);
       const totalOpc = state.opcoes.reduce((acc, o) => acc + (o.lado === "Lançador" ? -o.valor : o.valor), 0);
-      const vendasAcoesMes = state.lancamentos
-        .filter(l => l.mercado === "ACOES_SWING" && l.tipo === "VENDA")
-        .reduce((a, b) => a + b.qtd * b.preco, 0);
 
       const _mesKpi = window._fiscalMesSel || "2027-01";
       const _prefixoMesKpi = _mesKpi === "ANO" ? "2027-" : _mesKpi;
+
+      const vendasAcoesMes = state.lancamentos
+        .filter(l => l.mercado === "ACOES_SWING" && l.tipo === "VENDA" && String(l.data || "").startsWith(_prefixoMesKpi))
+        .reduce((a, b) => a + Number(b.qtd || 0) * Number(b.preco || 0), 0);
+
       const _realizadosKpi = calcularFIFO(state.lancamentos, state.posicoes);
       const _nomesMercKpi = {
         ACOES_SWING: "Ações Swing",
@@ -1467,6 +1553,31 @@
         <div class="card"><div class="kpi-label">Lucro Mensal por Mercado</div><div class="kpi-val ${_lucroTotalMercKpi>=0?'pos':'neg'}">${fmtBRL(_lucroTotalMercKpi)}</div>${_lucroMercHtml}</div>
         <div class="card"><div class="kpi-label">Lançamentos</div><div class="kpi-val">${state.lancamentos.length}</div><div class="kpi-sub">Marco zero: ${state.meta.marcoZero}</div></div>
       `;
+
+      const provMes = state.lancamentos
+        .filter(l => l.tipo === "PROVENTO" && String(l.data || "").startsWith(_prefixoMesKpi))
+        .reduce((a, b) => a + Number(b.qtd || 0) * Number(b.preco || 0), 0);
+      const provAcum = state.lancamentos
+        .filter(l => l.tipo === "PROVENTO" && String(l.data || "").startsWith("2027-"))
+        .reduce((a, b) => a + Number(b.qtd || 0) * Number(b.preco || 0), 0);
+      const provByTicker = {};
+      state.lancamentos
+        .filter(l => l.tipo === "PROVENTO" && String(l.data || "").startsWith("2027-"))
+        .forEach(l => {
+          const tk = String(l.ticker || "OUTROS").toUpperCase();
+          provByTicker[tk] = (provByTicker[tk] || 0) + Number(l.qtd || 0) * Number(l.preco || 0);
+        });
+      const provMesEl = document.getElementById("provMesVal");
+      const provAcumEl = document.getElementById("provAcumSub");
+      const provBarsEl = document.getElementById("provBarsMini");
+      if (provMesEl) provMesEl.textContent = fmtBRL(provMes);
+      if (provAcumEl) provAcumEl.textContent = `Acumulado em 2027: ${fmtBRL(provAcum)}`;
+      if (provBarsEl) {
+        const entries = Object.entries(provByTicker).sort((a,b) => b[1] - a[1]).slice(0, 4);
+        provBarsEl.innerHTML = entries.length
+          ? entries.map(([tk, v]) => `<div class="bar-row"><div class="bar-meta"><span>${tk}</span><span>${fmtBRL(v)}</span></div><div class="bar-track"><div class="bar-fill" style="width:${(v/provAcum*100).toFixed(1)}%;background:#22c55e;"></div></div></div>`).join("")
+          : `<div class="kpi-sub">Nenhum lançamento do tipo PROVENTO ainda.</div>`;
+      }
 
       const byInst = {}, byClasse = {};
       state.posicoes.forEach(p => {
@@ -1571,12 +1682,17 @@
       ];
 
       const mesesAno = ["2027-01","2027-02","2027-03","2027-04","2027-05","2027-06","2027-07","2027-08","2027-09","2027-10","2027-11","2027-12"];
+      const mesesLabels = ["Jan","Fev","Mar","Abr","Mai","Jun","Jul","Ago","Set","Out","Nov","Dez"];
       const todosRealizados = calcularFIFO(state.lancamentos, state.posicoes);
       const prejCorr = structuredClone(state.prejuizoAcum || {});
       const apuracaoPorMes = {};
+      const pnlMensalArr = [];
+      const darfMensalArr = [];
 
       for (const ym of mesesAno) {
         apuracaoPorMes[ym] = {};
+        let somaPnlMes = 0;
+        let somaDarfMes = 0;
         for (const c of caixas) {
           const vendas = state.lancamentos
             .filter(l => l.mercado === c.key && l.tipo === "VENDA" && String(l.data || "").startsWith(ym))
@@ -1590,34 +1706,37 @@
           const base = isento ? 0 : Math.max(0, res - prejDisp);
           const darf = base * c.aliq;
           apuracaoPorMes[ym][c.key] = { vendas, res, prejDisp, prejComp, base, darf, isento };
+          somaPnlMes += res;
+          somaDarfMes += darf;
           if (res < 0) prejCorr[c.key] = prejDisp + Math.abs(res);
           else if (!isento) prejCorr[c.key] = Math.max(0, prejDisp - res);
         }
+        pnlMensalArr.push(somaPnlMes);
+        darfMensalArr.push(somaDarfMes);
       }
 
-      // Dashboard acumulativo: Isentômetro + IR Pago no Mês (DARF)
+      drawMonthlyBarChart("chartMensalPnlDarf", mesesLabels, pnlMensalArr, darfMensalArr);
+
       const vendasAcumSwing = state.lancamentos
         .filter(l => l.mercado === "ACOES_SWING" && l.tipo === "VENDA")
         .reduce((a, b) => a + Number(b.qtd || 0) * Number(b.preco || 0), 0);
       const isentoSubEl = document.getElementById("isentoAcumSub");
       if (isentoSubEl) isentoSubEl.textContent = `Acumulado 2027: ${fmtBRL(vendasAcumSwing)}`;
-      const usadoIsento = Math.min(vendasAcumSwing, state.meta.isencaoAcoes);
-      const restanteIsento = Math.max(0, state.meta.isencaoAcoes - vendasAcumSwing);
+      const usadoIsento = Math.min(vendasAcoesMes, state.meta.isencaoAcoes);
+      const restanteIsento = Math.max(0, state.meta.isencaoAcoes - vendasAcoesMes);
       drawPieChart("pieIsentometro", [
-        { value: usadoIsento, color: vendasAcumSwing > state.meta.isencaoAcoes ? "#f59e0b" : "#38bdf8" },
+        { value: usadoIsento, color: vendasAcoesMes > state.meta.isencaoAcoes ? "#f59e0b" : "#38bdf8" },
         { value: restanteIsento, color: "#1e293b" }
       ]);
       const pieIsentoLeg = document.getElementById("pieIsentoLegenda");
-      if (pieIsentoLeg) pieIsentoLeg.textContent = `${Math.min(100, (vendasAcumSwing / state.meta.isencaoAcoes) * 100).toFixed(0)}% da faixa`;
+      if (pieIsentoLeg) pieIsentoLeg.textContent = `${Math.min(100, (vendasAcoesMes / state.meta.isencaoAcoes) * 100).toFixed(0)}% da faixa`;
 
       const irPorCaixaAcum = {};
       let irAcumTotal = 0;
       let irMesSelTotal = 0;
       for (const c of caixas) {
         let sumC = 0;
-        for (const ym of mesesAno) {
-          sumC += Number(apuracaoPorMes[ym][c.key]?.darf || 0);
-        }
+        for (const ym of mesesAno) sumC += Number(apuracaoPorMes[ym][c.key]?.darf || 0);
         irPorCaixaAcum[c.key] = sumC;
         irAcumTotal += sumC;
         if (mesSel !== "ANO") irMesSelTotal += Number(apuracaoPorMes[mesSel][c.key]?.darf || 0);
